@@ -136,6 +136,7 @@ snapshots, caches and evictable iCloud files that macOS deletes when space runs 
 | `npm` `homebrew` | `~/.npm/_cacache`, `_npx`, pnpm store/cache, yarn, `~/.bun/install/cache`, Homebrew cache + logs — pure download caches → shared | delete |
 | `docker` `mise` `jetbrains` | colima/Docker/OrbStack disks (VM images → locked), mise (older versions → stale), JetBrains (older IDE builds → stale) | `mise uninstall`, delete |
 | `trash` | every entry in `~/.Trash` and in `.Trashes/<your uid>` on each other mounted volume, one heading per Trash → shared, so `clean --shared` empties it. Date = the entry's ctime, about when it was trashed. A Trash macOS will not list (no Full Disk Access) → locked, never reported as empty. | delete (root-owned entries, such as trashed App Store apps: `sudo rm -rf` printed) |
+| `symbol-cache` | `symbolscache status` (no root) for CoreSymbolication's cache. It is the allocated `bytes total` for all uids, not the logical size `ls -l` shows, and it lives in the root-only `/System/Library/Caches/com.apple.coresymbolicationd/data` — so user-level walks and cleaners miss it. Reported from 1 GB; crash reports and every new binary UUID feed it. Used/max entries attached | `sudo symbolscache compact` (printed — no sudo); `compact` returns the space, deleting entries alone does not |
 
 ## Safety
 

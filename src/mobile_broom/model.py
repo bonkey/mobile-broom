@@ -36,7 +36,7 @@ GROUPS: dict[str, list[str]] = {
     ],
     "worktrees": ["worktree-artifacts", "worktree-simulators", "orphan-derived-data"],
     "paseo": ["paseo-artifacts"],
-    "general": ["npm", "docker", "homebrew", "mise", "jetbrains", "trash"],
+    "general": ["npm", "docker", "homebrew", "mise", "jetbrains", "symbol-cache", "trash"],
 }
 CATEGORY_GROUP = {c: g for g, cs in GROUPS.items() for c in cs}
 
