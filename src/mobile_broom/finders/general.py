@@ -16,6 +16,16 @@ from ._util import listdir, mtime_of, version_tuple, when
 
 MO_NOTE = "`mo clean` also covers this"
 
+# CoreSymbolication's on-disk cache. Its directory is root-only, so a user-level du/ls
+# cannot see (or size) it; `symbolscache status` reports the allocated total without root.
+SYMBOL_CACHE_DATA = "/System/Library/Caches/com.apple.coresymbolicationd/data"
+SYMBOL_CACHE_FLOOR = 1_000_000_000  # below a gigabyte a row is noise; it regrows on its own
+SYMBOL_UNITS = {"B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
+BYTES_TOTAL = re.compile(
+    r"^\s*bytes\s+total:\s*([\d.]+)\s*([KMGT]?B)\s*$", re.IGNORECASE | re.MULTILINE
+)
+ENTRIES = re.compile(r"^\s*(used|max)\s+entries:\s*(\d+)\s*$", re.IGNORECASE | re.MULTILINE)
+
 
 def _report(category, label, path: Path, note: str, verdict="review", action=None, locked=None):
     return Finding(
@@ -274,3 +284,46 @@ def find_trash(env, cfg):
                 action=Action(kind="remove", path=str(path), in_trash=True),
                 bucket=bucket,
             )
+
+
+def _symbol_cache_status(env) -> tuple[int, int | None, int | None] | None:
+    """(allocated bytes, used entries, max entries) from `symbolscache status`, or None.
+    The command reads the daemon's global total without root, which also counts entries
+    owned by other uids — the part a user-level walk of the root-only dir cannot see."""
+    exe = env.which("symbolscache")
+    if not exe:
+        return None
+    out = env.run([exe, "status"], timeout=15)
+    if out.returncode != 0:
+        return None
+    total = BYTES_TOTAL.search(out.stdout)
+    if not total:
+        return None
+    size = round(float(total.group(1)) * SYMBOL_UNITS[total.group(2).upper()])
+    entries = {m.group(1).lower(): int(m.group(2)) for m in ENTRIES.finditer(out.stdout)}
+    return size, entries.get("used"), entries.get("max")
+
+
+@register("symbol-cache")
+def find_symbol_cache(env, cfg):
+    status = _symbol_cache_status(env)
+    if status is None:
+        return
+    size, used, cap = status
+    if size < SYMBOL_CACHE_FLOOR:
+        return
+    entries = f"used {used:,}/{cap:,} entries" if used is not None and cap else "entries unknown"
+    yield Finding(
+        category="symbol-cache",
+        group="general",
+        label="com.apple.coresymbolicationd",
+        paths=[SYMBOL_CACHE_DATA],
+        evidence=(
+            f"{entries}; global cache for all uids; root-only dir, so du/ls miss it; "
+            "`sudo symbolscache compact` frees it (deleting entries alone does not)"
+        ),
+        verdict="shared",
+        size=size,
+        action=Action(kind="print", argv=["sudo", "symbolscache", "compact"]),
+        extra={"used_entries": used, "max_entries": cap},
+    )

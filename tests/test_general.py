@@ -31,6 +31,47 @@ def test_docker_disks_are_locked_with_a_reason(env, cfg, home):
     assert "VM disk" in fs[0].locked
 
 
+def symbol_status(env, text, returncode=0):
+    env.tools["symbolscache"] = "/usr/bin/symbolscache"
+    env.respond(["/usr/bin/symbolscache", "status"], stdout=text, returncode=returncode)
+
+
+def test_symbol_cache_reports_the_global_coresymbolicationd_cache(env, cfg):
+    symbol_status(
+        env,
+        """Target Status
+    version:           1
+    max entries:       16384
+    used entries:      14265
+    bytes total:       220.85 GB
+""",
+    )
+    fs = run_finders(["symbol-cache"], env, cfg)
+    assert len(fs) == 1
+    f = fs[0]
+    assert f.verdict == "shared" and f.size == 220_850_000_000
+    assert f.paths == ["/System/Library/Caches/com.apple.coresymbolicationd/data"]
+    assert "used 14,265/16,384 entries" in f.evidence
+    assert "root-only" in f.evidence
+    assert f.extra == {"used_entries": 14265, "max_entries": 16384}
+    assert f.action.kind == "print"
+    assert f.action.argv == ["sudo", "symbolscache", "compact"]
+
+
+def test_symbol_cache_below_a_gigabyte_is_not_reported(env, cfg):
+    symbol_status(env, "    bytes total:       912 KB\n")
+    assert run_finders(["symbol-cache"], env, cfg) == []
+
+
+def test_symbol_cache_needs_symbolscache(env, cfg):
+    assert run_finders(["symbol-cache"], env, cfg) == []
+
+
+def test_symbol_cache_status_failure_is_quiet(env, cfg):
+    symbol_status(env, "boom", returncode=1)
+    assert run_finders(["symbol-cache"], env, cfg) == []
+
+
 def test_every_actionless_finding_explains_itself():
     """Model-level guarantee behind the TUI explainer: no action ⇒ a `locked` reason."""
     import pytest

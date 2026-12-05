@@ -164,6 +164,17 @@ def test_clean_trash_flag_moves_to_trash(env, cfg, home, tmp_path, capsys):
     assert (tmp_path / "trash" / "Gone-xyz").exists()
 
 
+def test_clean_prints_the_symbol_cache_fix_instead_of_running_sudo(env, cfg, home, capsys):
+    env.tools["symbolscache"] = "/usr/bin/symbolscache"
+    env.respond(["/usr/bin/symbolscache", "status"], stdout="    bytes total:       20.00 GB\n")
+    rc = cli.main(["clean", "symbol-cache", "--yes", "--shared"], env=env)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "manual" in out and "sudo symbolscache compact" in out
+    assert ["/usr/bin/symbolscache", "status"] in env.calls
+    assert not any(call[:1] == ["sudo"] for call in env.calls)
+
+
 def test_clean_shared_flag(env, cfg, home, tmp_path, capsys):
     dd = seed_derived_data(home)
     rc = cli.main(["clean", "derived-data-shared", "--yes", "--shared"], env=env)
